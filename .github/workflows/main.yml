@@ -1,0 +1,57 @@
+name: Windows RDP
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rdp:
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Enable RDP
+        run: |
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' `
+            -Name "fDenyTSConnections" -Value 0
+
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+
+      - name: Create User
+        run: |
+          $username = "RDP"
+          $password = "507017!"   # 👉 এখানে তুমি নিজের মতো change করতে পারো
+
+          net user $username $password /add
+          net localgroup administrators $username /add
+          net localgroup "Remote Desktop Users" $username /add
+
+          echo "USERNAME=$username" >> $env:GITHUB_ENV
+          echo "PASSWORD=$password" >> $env:GITHUB_ENV
+
+      - name: Install Tailscale
+        run: |
+          Invoke-WebRequest https://pkgs.tailscale.com/stable/tailscale-setup-latest.exe -OutFile tailscale.exe
+          Start-Process .\tailscale.exe -ArgumentList "/S" -Wait
+
+      - name: Connect Tailscale
+        run: |
+          & "$env:ProgramFiles\Tailscale\tailscale.exe" up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }}
+
+          Start-Sleep 10
+          $ip = & "$env:ProgramFiles\Tailscale\tailscale.exe" ip -4
+
+          echo "IP=$ip" >> $env:GITHUB_ENV
+
+      - name: Show Info
+        run: |
+          Write-Host "====== RDP INFO ======"
+          Write-Host "IP: $env:IP"
+          Write-Host "Username: $env:USERNAME"
+          Write-Host "Password: $env:PASSWORD"
+          Write-Host "======================"
+
+      - name: Keep Alive
+        run: |
+          while ($true) {
+            Start-Sleep -Seconds 300
+          }
